@@ -9,7 +9,6 @@ enum Symbol {
 #[derive(Clone)]
 struct Transition {
     input: Option<char>,
-    stack_top: Symbol,
     push: Vec<Symbol>,
 }
 
@@ -23,11 +22,11 @@ struct Config {
 }
 
 impl PDA {
-    fn get_transitions(&self, input: char, stack_top: &Symbol) -> Vec<Transition> {
+    fn get_transitions(&self, input: Option<char>, stack_top: &Symbol) -> Vec<Transition> {
         let ret = self.transitions.get(stack_top);
         match ret {
             Some(ts) => {
-                ts.iter().filter(|t| t.input.is_none() || t.input.unwrap() == input).cloned().collect()
+                ts.iter().filter(|t| t.input.is_none() || t.input == input).cloned().collect()
             }
             None => {
                 vec![]
@@ -55,22 +54,26 @@ impl PDA {
     fn match_string(&self, input: &str) -> bool {
         let input: Vec<char> = input.chars().collect();
 
-        let mut queue: Vec<Config> = vec![Config {
-            input_pos: 0,
-            stack: vec![Symbol::NonTerminal("S".to_string())],
-        }];
+        let mut queue: Vec<Config> = self.get_transitions(None, &Symbol::NonTerminal("S".to_string()))
+            .iter().map(|transition| {
+                Config {
+                    input_pos: 0,
+                    stack: transition.push.clone()
+                }
+            }).collect();
 
         while let Some(mut config) = queue.pop() {
             let input_pos: &mut usize = &mut config.input_pos;
             let stack: &mut Vec<Symbol> = &mut config.stack;
 
             while *input_pos < input.len() {
-                match stack.pop() {
+                let last = stack.pop();
+                match last.clone() {
                     Some(symbol) => {
                         match symbol {
                             Symbol::NonTerminal(_) => {
                                 // Add all possible transitions to the queue, then break and try analyzing next config in queue
-                                for t in self.get_transitions(input[*input_pos], &symbol) {
+                                for t in self.get_transitions(Some(input[*input_pos]), &symbol) {
                                     let mut new_stack: Vec<Symbol> = stack.clone();
                                     new_stack.extend(t.push);
                                     let new_config: Config = Config {
@@ -93,17 +96,14 @@ impl PDA {
                         }
                     }
                     None => {
-                        if *input_pos + 1 == input.len() {
-                            return true;
-                        }
-
                         // This config didn't lead to an acceptable state
                         break;
                     }
                 }
-                if stack.last().is_none() {
-                    return true;
-                }
+            }
+
+            if *input_pos == input.len() && stack.last().is_none() {
+                return true;
             }
         }
 
@@ -118,12 +118,10 @@ fn main() {
     let s_symbol = Symbol::NonTerminal(s);
     let t1 = Transition {
         input: None,
-        stack_top: s_symbol.clone(),
         push: vec![Symbol::Terminal('0'), Symbol::Terminal('1')]
     };
     let t2 = Transition {
         input: None,
-        stack_top: s_symbol.clone(),
         push: vec![Symbol::Terminal('0'), s_symbol.clone(), Symbol::Terminal('1')]
     };
 
@@ -131,7 +129,6 @@ fn main() {
     transitions.insert(s_symbol.clone(), vec![t1, t2]);
     transitions.insert(Symbol::NonTerminal("S".to_string()), vec![Transition {
         input: None,
-        stack_top: Symbol::NonTerminal("S".to_string()),
         push: vec![s_symbol]
     }]);
 

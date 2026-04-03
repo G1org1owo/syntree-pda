@@ -1,0 +1,20 @@
+// Project-local debug tasks
+//
+// For more documentation on how to configure debug tasks,
+// see: https://zed.dev/docs/debugger
+[
+  {
+    "label": "Run with debug",
+    "adapter":"CodeLLDB",
+    "build": {
+      "command": "cargo",
+      "args": [
+        "build"
+      ]
+    },
+    "request": "launch",
+    "program": "$ZED_WORKTREE_ROOT/target/debug/syntree",
+    "sourceLanguages": ["rust"],
+    "args": ["1110000"]
+  }
+]
