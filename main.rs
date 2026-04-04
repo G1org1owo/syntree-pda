@@ -1,4 +1,7 @@
-use std::{collections::HashMap, env::args};
+use std::fmt;
+use std::env::args;
+use std::io::{self, Write};
+use std::collections::HashMap;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Symbol {
@@ -6,10 +9,38 @@ enum Symbol {
     NonTerminal(String)
 }
 
+impl fmt::Display for Symbol {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Symbol::Terminal(c) => write!(f, "{}", c),
+            Symbol::NonTerminal(s) => write!(f, "{}", s),
+        }
+    }
+}
+
+
 #[derive(Clone)]
 struct Transition {
     input: Option<char>,
     push: Vec<Symbol>,
+}
+
+impl fmt::Display for Transition {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        for (i, sym) in self.push.iter().enumerate() {
+            if i > 0 {
+                match (sym, &self.push[i-1]) {
+                    (Symbol::Terminal(_), Symbol::Terminal(_)) => {},
+                    _ => {
+                        write!(f, " ")?
+                    }
+                }
+            }
+            write!(f, "{}", sym)?;
+        }
+
+        fmt::Result::Ok(())
+    }
 }
 
 struct PDA {
@@ -22,6 +53,20 @@ struct Config {
 }
 
 impl PDA {
+    fn print_transitions(&self) {
+        println!("PDA Backus-Naur Form:");
+        for (symbol, transitions) in self.transitions.iter() {
+            print!("  {symbol} ::= ");
+            for (i, transition) in transitions.iter().enumerate() {
+                if i > 0 {
+                    print!(" | ");
+                }
+                print!("{transition}");
+            }
+            println!();
+        }
+    }
+
     fn get_transitions(&self, input: Option<char>, stack_top: &Symbol) -> Vec<Transition> {
         let ret = self.transitions.get(stack_top);
         match ret {
@@ -75,7 +120,9 @@ impl PDA {
                                 // Add all possible transitions to the queue, then break and try analyzing next config in queue
                                 for t in self.get_transitions(Some(input[*input_pos]), &symbol) {
                                     let mut new_stack: Vec<Symbol> = stack.clone();
-                                    new_stack.extend(t.push);
+                                    let push: Vec<Symbol> = t.push.iter().rev().cloned().collect();
+                                    new_stack.extend(push);
+
                                     let new_config: Config = Config {
                                         input_pos: *input_pos,
                                         stack: new_stack
@@ -109,32 +156,137 @@ impl PDA {
 
         false
     }
+
+    fn _contains_bnf_definition(bnf: &str) -> bool {
+        let mut match_count: usize = 0;
+        for ch in bnf.chars() {
+            match ch {
+                ':' if match_count == 0 => {
+                    match_count += 1;
+                }
+                ':' if match_count == 1 => {
+                    match_count += 1;
+                }
+                '=' if match_count == 2 => {
+                    return true;
+                }
+                '\n' => {
+                    return false;
+                }
+                _ => {
+                    match_count = 0;
+                }
+            }
+        }
+        false
+    }
+
+    fn parse_transitions(bnf: &str) -> HashMap<Symbol, Vec<Transition>>{
+        let bnf: Vec<char> = bnf.chars()
+            .enumerate()
+            .filter(|&(i, ch)| ch != '\n' || Self::_contains_bnf_definition(&bnf[i..]))
+            .map(|(_, ch)| ch)
+            .collect();
+
+        let mut ret: HashMap<Symbol, Vec<Transition>> = HashMap::new();
+
+        for line in bnf.split(|ch| *ch == '\n') {
+            let (def, line): (String, Vec<char>) = {
+                let line = String::from_iter(line);
+                let idx: usize = line.find("::=").unwrap();
+                (line[..idx].to_owned(), line[idx+3..].chars().collect())
+            };
+            let def: Symbol = Symbol::NonTerminal(String::from(def.trim()));
+            let mut transitions: Vec<Transition> = vec![];
+
+            let mut input_pos: usize = 0;
+
+            while input_pos < line.len() {
+                let mut tokens: Vec<Symbol> = vec![];
+                let mut token: String = String::new();
+                let mut terminal: bool = false;
+                let mut non_terminal: bool = false;
+
+                while input_pos < line.len() {
+                    match line[input_pos] {
+                        '"' if non_terminal => {
+                            panic!("BNF syntax error: unexpected '\"' in non-terminal identifier at index {input_pos}");
+                        },
+                        '"' if !terminal => {
+                            terminal = true;
+                        },
+                        '"' => {
+                            terminal = false;
+                            for ch in token.chars() {
+                                tokens.push(Symbol::Terminal(ch));
+                            }
+                            token = String::new();
+                        },
+                        ch if terminal => {
+                            token.push(ch);
+                        }
+                        '<' => {
+                            token.push('<');
+                            non_terminal = true;
+                        }
+                        '>' if non_terminal => {
+                            non_terminal = false;
+                            token.push('>');
+                            tokens.push(Symbol::NonTerminal(token));
+                            token = String::new();
+                        }
+                        '>' => {
+                            panic!("BNF syntax error: unexpected closing '>' at index {input_pos}");
+                        }
+                        ch if non_terminal => {
+                            token.push(ch);
+                        }
+                        '|' => {
+                            input_pos += 1;
+                            break;
+                        },
+                        ' ' | '\n' | '\t' | '\r' => {
+                            // Ignore whitespace if outside a terminal or non-terminal definition
+                        },
+                        ch => {
+                            panic!("BNF syntax error: unexpected character '{ch}' at index {input_pos}")
+                        }
+                    }
+                    input_pos += 1;
+                }
+                transitions.push(Transition{
+                    input: None,
+                    push: tokens
+                });
+            }
+            ret.insert(def, transitions);
+        }
+
+        ret
+    }
 }
 
 
 
 fn main() {
-    let s = "<S>".to_string();
-    let s_symbol = Symbol::NonTerminal(s);
-    let t1 = Transition {
-        input: None,
-        push: vec![Symbol::Terminal('0'), Symbol::Terminal('1')]
-    };
-    let t2 = Transition {
-        input: None,
-        push: vec![Symbol::Terminal('0'), s_symbol.clone(), Symbol::Terminal('1')]
+    let bnf = "<S> ::= \"10\" |\n \"1\" <S> \"0\"";
+
+    let mut pda: PDA = PDA {
+        transitions: PDA::parse_transitions(bnf)
     };
 
-    let mut transitions: HashMap<Symbol, Vec<Transition>>  = HashMap::new();
-    transitions.insert(s_symbol.clone(), vec![t1, t2]);
-    transitions.insert(Symbol::NonTerminal("S".to_string()), vec![Transition {
+    pda.print_transitions();
+
+    print!("Enter the non-terminal you would like to use as the root of the syntax tree: ");
+    io::stdout().flush().unwrap();
+
+    let mut input = String::new();
+    io::stdin().read_line(&mut input).expect("Failed to read line");
+
+    pda.transitions.insert(Symbol::NonTerminal("S".to_string()), vec![Transition {
         input: None,
-        push: vec![s_symbol]
+        push: vec![Symbol::NonTerminal(input.trim().to_owned())]
     }]);
-
-    let pda: PDA = PDA {
-        transitions
-    };
 
     match args().nth(1) {
         None => println!("Usage: {} <string_to_test>", args().next().unwrap()),
