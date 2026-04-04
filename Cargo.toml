@@ -8,4 +8,4 @@ unescape = "0.1.0"
 
 [[bin]]
 name = "syntree"
-path = "main.rs"
+path = "src/main.rs"
