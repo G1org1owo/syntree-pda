@@ -21,7 +21,6 @@ impl fmt::Display for Symbol {
 
 #[derive(Clone)]
 struct Transition {
-    input: Option<char>,
     push: Vec<Symbol>,
 }
 
@@ -67,11 +66,11 @@ impl PDA {
         }
     }
 
-    fn get_transitions(&self, input: Option<char>, stack_top: &Symbol) -> Vec<Transition> {
+    fn get_transitions(&self, stack_top: &Symbol) -> Vec<Transition> {
         let ret = self.transitions.get(stack_top);
         match ret {
             Some(ts) => {
-                ts.iter().filter(|t| t.input.is_none() || t.input == input).cloned().collect()
+               ts.clone()
             }
             None => {
                 vec![]
@@ -99,7 +98,7 @@ impl PDA {
     fn match_string(&self, input: &str) -> bool {
         let input: Vec<char> = input.chars().collect();
 
-        let mut queue: Vec<Config> = self.get_transitions(None, &Symbol::NonTerminal("S".to_string()))
+        let mut queue: Vec<Config> = self.get_transitions(&Symbol::NonTerminal("S".to_string()))
             .iter().map(|transition| {
                 Config {
                     input_pos: 0,
@@ -118,7 +117,7 @@ impl PDA {
                         match symbol {
                             Symbol::NonTerminal(_) => {
                                 // Add all possible transitions to the queue, then break and try analyzing next config in queue
-                                for t in self.get_transitions(Some(input[*input_pos]), &symbol) {
+                                for t in self.get_transitions(&symbol) {
                                     let mut new_stack: Vec<Symbol> = stack.clone();
                                     let push: Vec<Symbol> = t.push.iter().rev().cloned().collect();
                                     new_stack.extend(push);
@@ -132,7 +131,7 @@ impl PDA {
                                 break;
                             }
                             Symbol::Terminal(c) => {
-                                if c != input[*input_pos] {
+                                if *input_pos == input.len() || c != input[*input_pos] {
                                     // This config didn't lead to an acceptable state
                                     break;
                                 }
@@ -258,7 +257,6 @@ impl PDA {
                     input_pos += 1;
                 }
                 transitions.push(Transition{
-                    input: None,
                     push: tokens
                 });
             }
@@ -304,7 +302,6 @@ fn main() {
     };
 
     pda.transitions.insert(Symbol::NonTerminal("S".to_string()), vec![Transition {
-        input: None,
         push: vec![Symbol::NonTerminal(starting_symbol)]
     }]);
 
