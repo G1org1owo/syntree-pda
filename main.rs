@@ -156,42 +156,38 @@ impl PDA {
         false
     }
 
-    fn _contains_bnf_definition(bnf: &str) -> bool {
-        let mut match_count: usize = 0;
-        for ch in bnf.chars() {
-            match ch {
-                ':' if match_count == 0 => {
-                    match_count += 1;
+    fn _extract_bnf_definitions(bnf: &str) -> Vec<String> {
+        let mut definitions = Vec::new();
+        let mut current = String::new();
+
+        for line in bnf.lines() {
+            if line.contains("::=") {
+                if !current.trim().is_empty() {
+                    definitions.push(current.trim().to_string());
                 }
-                ':' if match_count == 1 => {
-                    match_count += 1;
+
+                current = line.trim().to_string();
+            }
+            else {
+                if !current.is_empty() {
+                    current.push(' ');
                 }
-                '=' if match_count == 2 => {
-                    return true;
-                }
-                '\n' => {
-                    return false;
-                }
-                _ => {
-                    match_count = 0;
-                }
+                current.push_str(line.trim());
             }
         }
-        false
+        if !current.trim().is_empty() {
+            definitions.push(current.trim().to_string());
+        }
+
+        definitions
     }
 
-    fn parse_transitions(bnf: &str) -> HashMap<Symbol, Vec<Transition>>{
-        let bnf: Vec<char> = bnf.chars()
-            .enumerate()
-            .filter(|&(i, ch)| ch != '\n' || Self::_contains_bnf_definition(&bnf[i..]))
-            .map(|(_, ch)| ch)
-            .collect();
-
+    fn parse_transitions(bnf: &str) -> HashMap<Symbol, Vec<Transition>> {
+        let bnf: Vec<String> = Self::_extract_bnf_definitions(bnf);
         let mut ret: HashMap<Symbol, Vec<Transition>> = HashMap::new();
 
-        for line in bnf.split(|ch| *ch == '\n') {
+        for line in bnf {
             let (def, line): (String, Vec<char>) = {
-                let line = String::from_iter(line);
                 let idx: usize = line.find("::=").unwrap();
                 (line[..idx].to_owned(), line[idx+3..].chars().collect())
             };
