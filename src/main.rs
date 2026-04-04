@@ -298,8 +298,19 @@ fn main() {
         let mut input = String::new();
         io::stdin().read_line(&mut input).expect("Failed to read line from input");
 
-        input.trim().to_owned()
+        let starting_symbol: String = input.trim().to_owned();
+
+        if !starting_symbol.starts_with('<') || !starting_symbol.ends_with('>') {
+            format!("<{}>", starting_symbol)
+        } else {
+            starting_symbol
+        }
     };
+
+    if !pda.transitions.contains_key(&Symbol::NonTerminal(starting_symbol.clone())) {
+        println!("Could not find non-terminal symbol {starting_symbol}, aborting.");
+        return;
+    }
 
     pda.transitions.insert(Symbol::NonTerminal("S".to_string()), vec![Transition {
         push: vec![Symbol::NonTerminal(starting_symbol)]
