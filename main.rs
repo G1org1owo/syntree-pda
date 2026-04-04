@@ -1,6 +1,7 @@
 use std::{env, fmt, fs};
 use std::io::{self, Write};
 use std::collections::HashMap;
+use unescape::unescape;
 
 #[derive(Clone, PartialEq, Eq, Hash)]
 enum Symbol {
@@ -212,10 +213,17 @@ impl PDA {
                         },
                         '"' => {
                             terminal = false;
-                            for ch in token.chars() {
-                                tokens.push(Symbol::Terminal(ch));
+                            match unescape(&token) {
+                                Some(_token) => {
+                                    for ch in _token.chars() {
+                                        tokens.push(Symbol::Terminal(ch));
+                                    }
+                                    token = String::new();
+                                },
+                                None => {
+                                    panic!("BNF Syntax error: invalid escape sequence in token '{token}'");
+                                }
                             }
-                            token = String::new();
                         },
                         ch if terminal => {
                             token.push(ch);
